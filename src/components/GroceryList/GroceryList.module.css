@@ -1,0 +1,23 @@
+.headerActions {
+  display: flex;
+  gap: 8px;
+}
+
+.stats {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.list {
+  padding-bottom: 20px;
+}
+
+.footer {
+  display: flex;
+  justify-content: center;
+  padding: 20px 16px;
+}

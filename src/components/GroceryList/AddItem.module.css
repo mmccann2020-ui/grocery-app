@@ -1,0 +1,71 @@
+.form {
+  padding: 0 16px 12px;
+}
+
+.inputRow {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.nameWrapper {
+  flex: 1;
+  position: relative;
+}
+
+.nameInput {
+  width: 100%;
+}
+
+.qtyInput {
+  width: 64px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.addBtn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 22px;
+  font-weight: 700;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+}
+
+.categoryRow {
+  margin-top: 8px;
+}
+
+.categorySelect {
+  width: 100%;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  list-style: none;
+  margin-top: 4px;
+  z-index: 200;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.suggestion {
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 14px;
+  text-transform: capitalize;
+}
+
+.suggestion:hover,
+.selected {
+  background: var(--hover);
+}

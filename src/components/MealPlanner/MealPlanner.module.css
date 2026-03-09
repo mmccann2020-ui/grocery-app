@@ -1,0 +1,98 @@
+.weekNav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.week {
+  padding: 0 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.day {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.today {
+  border-color: var(--primary);
+}
+
+.dayHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.today .dayHeader {
+  background: var(--primary-bg);
+}
+
+.dayName {
+  flex: 1;
+}
+
+.todayBadge {
+  font-size: 11px;
+  background: var(--primary);
+  color: white;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.mealSlot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.mealLabel {
+  width: 70px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.mealButton {
+  flex: 1;
+  text-align: left;
+  padding: 6px 10px;
+  font-size: 14px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+
+.mealButton:hover {
+  background: var(--hover);
+}
+
+.mealSelect {
+  flex: 1;
+  font-size: 14px;
+}
+
+.hint {
+  text-align: center;
+  padding: 20px 16px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}

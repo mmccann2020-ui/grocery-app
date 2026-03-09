@@ -1,0 +1,69 @@
+.form {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.servingsInput {
+  width: 80px;
+}
+
+.ingredientRow {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  align-items: center;
+}
+
+.ingName {
+  flex: 2;
+  min-width: 0;
+}
+
+.ingQty {
+  width: 56px;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.ingUnit {
+  width: 64px;
+  flex-shrink: 0;
+}
+
+.ingCategory {
+  width: 90px;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.removeBtn {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  font-size: 20px;
+}
+
+.removeBtn:hover {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 8px;
+}

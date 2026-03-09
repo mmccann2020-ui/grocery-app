@@ -1,0 +1,215 @@
+.content {
+  padding: 0 16px 20px;
+}
+
+.card {
+  margin-bottom: 16px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 6px;
+  display: block;
+}
+
+.budgetInput {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dollar {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.input {
+  font-size: 24px;
+  font-weight: 700;
+  border: none;
+  border-bottom: 2px solid var(--border);
+  border-radius: 0;
+  padding: 4px 0;
+  width: 150px;
+  background: transparent;
+}
+
+.input:focus {
+  border-color: var(--primary);
+}
+
+/* Stats Grid */
+.statsGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.statCard {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.over {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.statLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+
+.statValue {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.success {
+  color: var(--success);
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.statMeta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Progress bar */
+.progress {
+  margin-bottom: 16px;
+}
+
+.progressBar {
+  height: 8px;
+  background: var(--hover);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--success);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.progressOver {
+  background: var(--danger);
+}
+
+.progressLabel {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  display: block;
+}
+
+/* Category breakdown */
+.section {
+  margin-bottom: 16px;
+}
+
+.sectionTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+}
+
+.categoryRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.catIcon {
+  font-size: 18px;
+}
+
+.catName {
+  flex: 1;
+  font-weight: 500;
+}
+
+.catCount {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.catTotal {
+  font-weight: 600;
+  min-width: 60px;
+  text-align: right;
+}
+
+/* Price History */
+.historyRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.historyName {
+  flex: 1;
+  text-transform: capitalize;
+  font-weight: 500;
+}
+
+.historyPrice {
+  font-weight: 600;
+}
+
+.trend {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.up {
+  color: var(--danger);
+}
+
+.down {
+  color: var(--success);
+}
+
+.same {
+  color: var(--text-muted);
+}
+
+.recordSection {
+  text-align: center;
+  padding-top: 12px;
+}
+
+.recordHint {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
