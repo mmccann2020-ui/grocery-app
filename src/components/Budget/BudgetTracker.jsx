@@ -1,16 +1,37 @@
-import { useMemo } from 'react';
-import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { useMemo, useState, useEffect, useCallback } from 'react';
+import { client } from '../../utils/amplifyClient';
 import { CATEGORY_MAP } from '../../data/categories';
 import Header from '../Layout/Header';
 import styles from './BudgetTracker.module.css';
 
 export default function BudgetTracker() {
-  const [items] = useLocalStorage('groceryItems', []);
-  const [settings, setSettings] = useLocalStorage('budgetSettings', {
-    budget: 0,
-    showHistory: false,
-  });
-  const [priceHistory, setPriceHistory] = useLocalStorage('priceHistory', {});
+  const [items, setItems] = useState([]);
+  const [budgetSettings, setBudgetSettings] = useState(null);
+  const [priceEntries, setPriceEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [itemsResult, settingsResult, pricesResult] = await Promise.all([
+        client.models.GroceryItem.list(),
+        client.models.BudgetSettings.list(),
+        client.models.PriceEntry.list(),
+      ]);
+      setItems(itemsResult.data);
+      setBudgetSettings(settingsResult.data[0] || null);
+      setPriceEntries(pricesResult.data);
+    } catch (err) {
+      console.error('Failed to fetch data:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const budget = budgetSettings?.budget || 0;
 
   const stats = useMemo(() => {
     const pricedItems = items.filter((i) => i.price);
@@ -20,7 +41,6 @@ export default function BudgetTracker() {
       .reduce((sum, i) => sum + i.price, 0);
     const uncheckedTotal = total - checkedTotal;
 
-    // Group by category
     const byCategory = {};
     for (const item of pricedItems) {
       if (!byCategory[item.category]) {
@@ -40,34 +60,80 @@ export default function BudgetTracker() {
     };
   }, [items]);
 
-  const budgetRemaining = settings.budget > 0 ? settings.budget - stats.checkedTotal : null;
+  const budgetRemaining = budget > 0 ? budget - stats.checkedTotal : null;
   const overBudget = budgetRemaining !== null && budgetRemaining < 0;
 
-  function setBudget(value) {
-    setSettings((prev) => ({ ...prev, budget: parseFloat(value) || 0 }));
+  async function setBudget(value) {
+    const newBudget = parseFloat(value) || 0;
+    try {
+      if (budgetSettings) {
+        const { data: updated } = await client.models.BudgetSettings.update({
+          id: budgetSettings.id,
+          budget: newBudget,
+        });
+        setBudgetSettings(updated);
+      } else {
+        const { data: created } = await client.models.BudgetSettings.create({
+          budget: newBudget,
+        });
+        setBudgetSettings(created);
+      }
+    } catch (err) {
+      console.error('Failed to update budget:', err);
+    }
   }
 
-  // Track prices for history
-  function recordPrices() {
-    const today = new Date().toISOString().split('T')[0];
-    const newHistory = { ...priceHistory };
-    for (const item of items) {
-      if (item.price) {
-        const key = item.name.toLowerCase();
-        if (!newHistory[key]) newHistory[key] = [];
-        // Only record if we don't already have today's price
-        const hasToday = newHistory[key].some((p) => p.date === today);
-        if (!hasToday) {
-          newHistory[key].push({ price: item.price, date: today });
-          // Keep last 20 entries
-          if (newHistory[key].length > 20) {
-            newHistory[key] = newHistory[key].slice(-20);
-          }
-        }
-      }
+  // Build price history lookup from flat entries
+  const priceHistory = useMemo(() => {
+    const history = {};
+    for (const entry of priceEntries) {
+      const key = entry.itemName.toLowerCase();
+      if (!history[key]) history[key] = [];
+      history[key].push({ price: entry.price, date: entry.date });
     }
-    setPriceHistory(newHistory);
-    alert('Prices recorded for today!');
+    // Sort each item's history by date
+    for (const key of Object.keys(history)) {
+      history[key].sort((a, b) => a.date.localeCompare(b.date));
+    }
+    return history;
+  }, [priceEntries]);
+
+  async function recordPrices() {
+    const today = new Date().toISOString().split('T')[0];
+    const newEntries = [];
+
+    for (const item of items) {
+      if (!item.price) continue;
+      const key = item.name.toLowerCase();
+      const existing = priceHistory[key] || [];
+      const hasToday = existing.some((p) => p.date === today);
+      if (hasToday) continue;
+
+      newEntries.push({
+        itemName: item.name.toLowerCase(),
+        price: item.price,
+        date: today,
+      });
+    }
+
+    if (newEntries.length === 0) {
+      alert('Prices already recorded for today!');
+      return;
+    }
+
+    try {
+      const results = await Promise.all(
+        newEntries.map((e) => client.models.PriceEntry.create(e))
+      );
+      setPriceEntries((prev) => [...prev, ...results.map((r) => r.data)]);
+      alert('Prices recorded for today!');
+    } catch (err) {
+      console.error('Failed to record prices:', err);
+    }
+  }
+
+  if (loading) {
+    return <div className="empty-state"><p>Loading...</p></div>;
   }
 
   return (
@@ -75,7 +141,6 @@ export default function BudgetTracker() {
       <Header title="Budget" />
 
       <div className={styles.content}>
-        {/* Budget Setting */}
         <div className={styles.card}>
           <label className={styles.label}>Trip Budget</label>
           <div className={styles.budgetInput}>
@@ -84,7 +149,7 @@ export default function BudgetTracker() {
               type="number"
               step="1"
               min="0"
-              value={settings.budget || ''}
+              value={budget || ''}
               onChange={(e) => setBudget(e.target.value)}
               placeholder="Set budget..."
               className={styles.input}
@@ -92,7 +157,6 @@ export default function BudgetTracker() {
           </div>
         </div>
 
-        {/* Summary Cards */}
         <div className={styles.statsGrid}>
           <div className={styles.statCard}>
             <span className={styles.statLabel}>Estimated Total</span>
@@ -126,22 +190,20 @@ export default function BudgetTracker() {
           )}
         </div>
 
-        {/* Progress bar */}
-        {settings.budget > 0 && (
+        {budget > 0 && (
           <div className={styles.progress}>
             <div className={styles.progressBar}>
               <div
                 className={`${styles.progressFill} ${overBudget ? styles.progressOver : ''}`}
-                style={{ width: `${Math.min(100, (stats.checkedTotal / settings.budget) * 100)}%` }}
+                style={{ width: `${Math.min(100, (stats.checkedTotal / budget) * 100)}%` }}
               />
             </div>
             <span className={styles.progressLabel}>
-              {Math.round((stats.checkedTotal / settings.budget) * 100)}% of budget spent
+              {Math.round((stats.checkedTotal / budget) * 100)}% of budget spent
             </span>
           </div>
         )}
 
-        {/* Spending by Category */}
         {Object.keys(stats.byCategory).length > 0 && (
           <div className={styles.section}>
             <h3 className={styles.sectionTitle}>By Category</h3>
@@ -161,7 +223,6 @@ export default function BudgetTracker() {
           </div>
         )}
 
-        {/* Price History */}
         {Object.keys(priceHistory).length > 0 && (
           <div className={styles.section}>
             <h3 className={styles.sectionTitle}>Price History</h3>
@@ -195,7 +256,7 @@ export default function BudgetTracker() {
         {stats.pricedCount > 0 && (
           <div className={styles.recordSection}>
             <button className="btn btn-outline" onClick={recordPrices}>
-              Record today's prices
+              Record today&apos;s prices
             </button>
             <p className={styles.recordHint}>
               Save current prices to track changes over time

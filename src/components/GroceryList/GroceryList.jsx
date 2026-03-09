@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
-import { useLocalStorage } from '../../hooks/useLocalStorage';
-import { CATEGORIES, guessCategory } from '../../data/categories';
+import { useMemo, useState, useEffect, useCallback } from 'react';
+import { CATEGORIES } from '../../data/categories';
+import { client } from '../../utils/amplifyClient';
 import Header from '../Layout/Header';
 import AddItem from './AddItem';
 import BulkImport from './BulkImport';
@@ -9,58 +9,119 @@ import CategoryGroup from './CategoryGroup';
 import styles from './GroceryList.module.css';
 
 export default function GroceryList() {
-  const [items, setItems] = useLocalStorage('groceryItems', []);
+  const [items, setItems] = useState([]);
   const [showImport, setShowImport] = useState(false);
   const [showImageImport, setShowImageImport] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  function addItem({ name, quantity, category }) {
-    const newItem = {
-      id: Date.now().toString(),
-      name,
-      quantity,
-      category,
-      price: null,
-      checked: false,
-      dateAdded: new Date().toISOString(),
-    };
-    setItems((prev) => [newItem, ...prev]);
+  const fetchItems = useCallback(async () => {
+    try {
+      const { data } = await client.models.GroceryItem.list();
+      setItems(data);
+    } catch (err) {
+      console.error('Failed to fetch items:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchItems();
+  }, [fetchItems]);
+
+  async function addItem({ name, quantity, category }) {
+    try {
+      const { data: newItem } = await client.models.GroceryItem.create({
+        name,
+        quantity,
+        category,
+        price: null,
+        checked: false,
+        dateAdded: new Date().toISOString(),
+      });
+      setItems((prev) => [newItem, ...prev]);
+    } catch (err) {
+      console.error('Failed to add item:', err);
+    }
   }
 
-  function toggleItem(id) {
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, checked: !item.checked } : item))
-    );
+  async function toggleItem(id) {
+    const item = items.find((i) => i.id === id);
+    if (!item) return;
+    try {
+      const { data: updated } = await client.models.GroceryItem.update({
+        id,
+        checked: !item.checked,
+      });
+      setItems((prev) => prev.map((i) => (i.id === id ? updated : i)));
+    } catch (err) {
+      console.error('Failed to toggle item:', err);
+    }
   }
 
-  function deleteItem(id) {
-    setItems((prev) => prev.filter((item) => item.id !== id));
+  async function deleteItem(id) {
+    try {
+      await client.models.GroceryItem.delete({ id });
+      setItems((prev) => prev.filter((i) => i.id !== id));
+    } catch (err) {
+      console.error('Failed to delete item:', err);
+    }
   }
 
-  function updateItem(id, updates) {
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
-    );
+  async function updateItem(id, updates) {
+    try {
+      const { data: updated } = await client.models.GroceryItem.update({
+        id,
+        ...updates,
+      });
+      setItems((prev) => prev.map((i) => (i.id === id ? updated : i)));
+    } catch (err) {
+      console.error('Failed to update item:', err);
+    }
   }
 
-  function clearChecked() {
-    setItems((prev) => prev.filter((item) => !item.checked));
+  async function clearChecked() {
+    const checked = items.filter((i) => i.checked);
+    try {
+      await Promise.all(
+        checked.map((i) => client.models.GroceryItem.delete({ id: i.id }))
+      );
+      setItems((prev) => prev.filter((i) => !i.checked));
+    } catch (err) {
+      console.error('Failed to clear checked:', err);
+    }
   }
 
-  function clearAll() {
-    setItems([]);
+  async function clearAll() {
+    try {
+      await Promise.all(
+        items.map((i) => client.models.GroceryItem.delete({ id: i.id }))
+      );
+      setItems([]);
+    } catch (err) {
+      console.error('Failed to clear all:', err);
+    }
   }
 
-  function bulkImport(parsedItems) {
-    const newItems = parsedItems.map((item, i) => ({
-      id: Date.now().toString() + i,
-      name: item.name,
-      quantity: item.quantity,
-      category: item.category,
-      price: null,
-      checked: false,
-      dateAdded: new Date().toISOString(),
-    }));
-    setItems((prev) => [...newItems, ...prev]);
+  async function bulkImport(parsedItems) {
+    try {
+      const results = await Promise.all(
+        parsedItems.map((item) =>
+          client.models.GroceryItem.create({
+            name: item.name,
+            quantity: item.quantity,
+            category: item.category,
+            price: null,
+            checked: false,
+            dateAdded: new Date().toISOString(),
+          })
+        )
+      );
+      const newItems = results.map((r) => r.data);
+      setItems((prev) => [...newItems, ...prev]);
+    } catch (err) {
+      console.error('Failed to bulk import:', err);
+    }
   }
 
   // Group items by category, sorted by store aisle order
@@ -80,7 +141,6 @@ export default function GroceryList() {
       ([a], [b]) => (categoryOrder[a] || 99) - (categoryOrder[b] || 99)
     );
 
-    // Add checked items as a separate group at the end
     if (checked.length > 0) {
       sortedGroups.push(['_checked', checked]);
     }
@@ -93,6 +153,10 @@ export default function GroceryList() {
   const estimatedTotal = items
     .filter((i) => i.price)
     .reduce((sum, i) => sum + i.price, 0);
+
+  if (loading) {
+    return <div className="empty-state"><p>Loading...</p></div>;
+  }
 
   return (
     <div>

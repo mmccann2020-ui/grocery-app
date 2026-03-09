@@ -1,49 +1,107 @@
-import { useState } from 'react';
-import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { useState, useEffect, useCallback } from 'react';
+import { client } from '../../utils/amplifyClient';
 import Header from '../Layout/Header';
 import RecipeForm from './RecipeForm';
 import RecipeDetail from './RecipeDetail';
 import styles from './RecipeList.module.css';
 
 export default function RecipeList() {
-  const [recipes, setRecipes] = useLocalStorage('recipes', []);
-  const [groceryItems, setGroceryItems] = useLocalStorage('groceryItems', []);
-  const [view, setView] = useState('list'); // list | add | edit | detail
+  const [recipes, setRecipes] = useState([]);
+  const [view, setView] = useState('list');
   const [selectedRecipe, setSelectedRecipe] = useState(null);
   const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
 
-  function saveRecipe(recipe) {
-    setRecipes((prev) => {
-      const existing = prev.findIndex((r) => r.id === recipe.id);
-      if (existing >= 0) {
-        const updated = [...prev];
-        updated[existing] = recipe;
-        return updated;
+  const fetchRecipes = useCallback(async () => {
+    try {
+      const { data } = await client.models.Recipe.list();
+      // Parse ingredients from JSON
+      setRecipes(data.map((r) => ({
+        ...r,
+        ingredients: typeof r.ingredients === 'string'
+          ? JSON.parse(r.ingredients)
+          : r.ingredients || [],
+      })));
+    } catch (err) {
+      console.error('Failed to fetch recipes:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchRecipes();
+  }, [fetchRecipes]);
+
+  async function saveRecipe(recipe) {
+    try {
+      const payload = {
+        name: recipe.name,
+        servings: recipe.servings,
+        notes: recipe.notes || '',
+        ingredients: JSON.stringify(recipe.ingredients),
+      };
+
+      if (recipe.id && recipes.some((r) => r.id === recipe.id)) {
+        // Update existing
+        const { data: updated } = await client.models.Recipe.update({
+          id: recipe.id,
+          ...payload,
+        });
+        const parsed = {
+          ...updated,
+          ingredients: typeof updated.ingredients === 'string'
+            ? JSON.parse(updated.ingredients)
+            : updated.ingredients || [],
+        };
+        setRecipes((prev) => prev.map((r) => (r.id === parsed.id ? parsed : r)));
+      } else {
+        // Create new
+        const { data: created } = await client.models.Recipe.create(payload);
+        const parsed = {
+          ...created,
+          ingredients: typeof created.ingredients === 'string'
+            ? JSON.parse(created.ingredients)
+            : created.ingredients || [],
+        };
+        setRecipes((prev) => [parsed, ...prev]);
       }
-      return [recipe, ...prev];
-    });
+    } catch (err) {
+      console.error('Failed to save recipe:', err);
+    }
     setView('list');
     setSelectedRecipe(null);
   }
 
-  function deleteRecipe(id) {
-    setRecipes((prev) => prev.filter((r) => r.id !== id));
+  async function deleteRecipe(id) {
+    try {
+      await client.models.Recipe.delete({ id });
+      setRecipes((prev) => prev.filter((r) => r.id !== id));
+    } catch (err) {
+      console.error('Failed to delete recipe:', err);
+    }
     setView('list');
     setSelectedRecipe(null);
   }
 
-  function addIngredientsToList(ingredients) {
-    const newItems = ingredients.map((ing) => ({
-      id: Date.now().toString() + Math.random().toString(36).slice(2),
-      name: ing.name,
-      quantity: ing.quantity || '1',
-      category: ing.category,
-      price: null,
-      checked: false,
-      dateAdded: new Date().toISOString(),
-    }));
-    setGroceryItems((prev) => [...newItems, ...prev]);
-    alert(`Added ${ingredients.length} items to your grocery list!`);
+  async function addIngredientsToList(ingredients) {
+    try {
+      await Promise.all(
+        ingredients.map((ing) =>
+          client.models.GroceryItem.create({
+            name: ing.name,
+            quantity: ing.quantity || '1',
+            category: ing.category,
+            price: null,
+            checked: false,
+            dateAdded: new Date().toISOString(),
+          })
+        )
+      );
+      alert(`Added ${ingredients.length} items to your grocery list!`);
+    } catch (err) {
+      console.error('Failed to add ingredients to list:', err);
+    }
   }
 
   const filtered = search
@@ -53,6 +111,10 @@ export default function RecipeList() {
           r.ingredients.some((i) => i.name.toLowerCase().includes(search.toLowerCase()))
       )
     : recipes;
+
+  if (loading) {
+    return <div className="empty-state"><p>Loading...</p></div>;
+  }
 
   if (view === 'add' || view === 'edit') {
     return (
@@ -120,7 +182,7 @@ export default function RecipeList() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="empty-state">
-          <p>No recipes match "{search}"</p>
+          <p>No recipes match &quot;{search}&quot;</p>
         </div>
       ) : (
         <div className={styles.grid}>

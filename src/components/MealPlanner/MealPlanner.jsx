@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { useState, useMemo, useEffect, useCallback } from 'react';
+import { client } from '../../utils/amplifyClient';
 import Header from '../Layout/Header';
 import styles from './MealPlanner.module.css';
 
@@ -27,43 +27,87 @@ function formatDay(date) {
 }
 
 export default function MealPlanner() {
-  const [mealPlan, setMealPlan] = useLocalStorage('mealPlan', {});
-  const [recipes] = useLocalStorage('recipes', []);
-  const [groceryItems, setGroceryItems] = useLocalStorage('groceryItems', []);
+  const [mealEntries, setMealEntries] = useState([]);
+  const [recipes, setRecipes] = useState([]);
   const [weekOffset, setWeekOffset] = useState(0);
-  const [editing, setEditing] = useState(null); // { date, meal }
+  const [editing, setEditing] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [entriesResult, recipesResult] = await Promise.all([
+        client.models.MealPlanEntry.list(),
+        client.models.Recipe.list(),
+      ]);
+      setMealEntries(entriesResult.data);
+      setRecipes(recipesResult.data.map((r) => ({
+        ...r,
+        ingredients: typeof r.ingredients === 'string'
+          ? JSON.parse(r.ingredients)
+          : r.ingredients || [],
+      })));
+    } catch (err) {
+      console.error('Failed to fetch data:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  // Build mealPlan lookup from flat entries: { [date]: { [meal]: recipeId } }
+  const mealPlan = useMemo(() => {
+    const plan = {};
+    for (const entry of mealEntries) {
+      if (!plan[entry.date]) plan[entry.date] = {};
+      plan[entry.date][entry.meal] = { id: entry.id, recipeId: entry.recipeId };
+    }
+    return plan;
+  }, [mealEntries]);
 
   const weekDates = useMemo(() => getWeekDates(weekOffset), [weekOffset]);
   const today = dateKey(new Date());
 
-  function setMeal(date, meal, value) {
-    setMealPlan((prev) => ({
-      ...prev,
-      [date]: {
-        ...prev[date],
-        [meal]: value,
-      },
-    }));
+  async function setMeal(date, meal, recipeId) {
+    const existing = mealPlan[date]?.[meal];
+    try {
+      if (existing) {
+        // Update existing entry
+        const { data: updated } = await client.models.MealPlanEntry.update({
+          id: existing.id,
+          recipeId,
+        });
+        setMealEntries((prev) => prev.map((e) => (e.id === existing.id ? updated : e)));
+      } else {
+        // Create new entry
+        const { data: created } = await client.models.MealPlanEntry.create({
+          date,
+          meal,
+          recipeId,
+        });
+        setMealEntries((prev) => [...prev, created]);
+      }
+    } catch (err) {
+      console.error('Failed to set meal:', err);
+    }
     setEditing(null);
   }
 
-  function clearMeal(date, meal) {
-    setMealPlan((prev) => {
-      const updated = { ...prev };
-      if (updated[date]) {
-        const dayPlan = { ...updated[date] };
-        delete dayPlan[meal];
-        if (Object.keys(dayPlan).length === 0) {
-          delete updated[date];
-        } else {
-          updated[date] = dayPlan;
-        }
-      }
-      return updated;
-    });
+  async function clearMeal(date, meal) {
+    const existing = mealPlan[date]?.[meal];
+    if (!existing) return;
+    try {
+      await client.models.MealPlanEntry.delete({ id: existing.id });
+      setMealEntries((prev) => prev.filter((e) => e.id !== existing.id));
+    } catch (err) {
+      console.error('Failed to clear meal:', err);
+    }
+    setEditing(null);
   }
 
-  function generateGroceryList() {
+  async function generateGroceryList() {
     const ingredientsMap = new Map();
 
     for (const date of weekDates) {
@@ -72,9 +116,9 @@ export default function MealPlanner() {
       if (!dayPlan) continue;
 
       for (const meal of MEALS) {
-        const recipeId = dayPlan[meal];
-        if (!recipeId) continue;
-        const recipe = recipes.find((r) => r.id === recipeId);
+        const entry = dayPlan[meal];
+        if (!entry) continue;
+        const recipe = recipes.find((r) => r.id === entry.recipeId);
         if (!recipe) continue;
 
         for (const ing of recipe.ingredients) {
@@ -96,35 +140,63 @@ export default function MealPlanner() {
       return;
     }
 
-    const newItems = Array.from(ingredientsMap.values()).map((ing) => ({
-      id: Date.now().toString() + Math.random().toString(36).slice(2),
-      name: ing.name,
-      quantity: ing.quantity || '1',
-      category: ing.category,
-      price: null,
-      checked: false,
-      dateAdded: new Date().toISOString(),
-    }));
-
-    setGroceryItems((prev) => [...newItems, ...prev]);
-    alert(`Added ${newItems.length} items to your grocery list!`);
+    try {
+      await Promise.all(
+        Array.from(ingredientsMap.values()).map((ing) =>
+          client.models.GroceryItem.create({
+            name: ing.name,
+            quantity: ing.quantity || '1',
+            category: ing.category,
+            price: null,
+            checked: false,
+            dateAdded: new Date().toISOString(),
+          })
+        )
+      );
+      alert(`Added ${ingredientsMap.size} items to your grocery list!`);
+    } catch (err) {
+      console.error('Failed to generate grocery list:', err);
+    }
   }
 
-  function copyWeek() {
-    const nextWeek = {};
+  async function copyWeek() {
+    const newEntries = [];
     for (const date of weekDates) {
       const key = dateKey(date);
-      if (mealPlan[key]) {
-        const nextDate = new Date(date);
-        nextDate.setDate(nextDate.getDate() + 7);
-        nextWeek[dateKey(nextDate)] = { ...mealPlan[key] };
+      const dayPlan = mealPlan[key];
+      if (!dayPlan) continue;
+
+      const nextDate = new Date(date);
+      nextDate.setDate(nextDate.getDate() + 7);
+      const nextKey = dateKey(nextDate);
+
+      for (const meal of MEALS) {
+        const entry = dayPlan[meal];
+        if (!entry) continue;
+        // Only create if next week doesn't already have this slot
+        if (mealPlan[nextKey]?.[meal]) continue;
+        newEntries.push({ date: nextKey, meal, recipeId: entry.recipeId });
       }
     }
-    setMealPlan((prev) => ({ ...prev, ...nextWeek }));
+
+    if (newEntries.length > 0) {
+      try {
+        const results = await Promise.all(
+          newEntries.map((e) => client.models.MealPlanEntry.create(e))
+        );
+        setMealEntries((prev) => [...prev, ...results.map((r) => r.data)]);
+      } catch (err) {
+        console.error('Failed to copy week:', err);
+      }
+    }
     setWeekOffset((o) => o + 1);
   }
 
   const weekHasMeals = weekDates.some((d) => mealPlan[dateKey(d)]);
+
+  if (loading) {
+    return <div className="empty-state"><p>Loading...</p></div>;
+  }
 
   return (
     <div>
@@ -132,14 +204,14 @@ export default function MealPlanner() {
         title="Meal Plan"
         actions={
           <div className={styles.weekNav}>
-            <button className="btn-icon" onClick={() => setWeekOffset((o) => o - 1)}>‹</button>
+            <button className="btn-icon" onClick={() => setWeekOffset((o) => o - 1)}>&lsaquo;</button>
             <button
               className="btn btn-sm btn-outline"
               onClick={() => setWeekOffset(0)}
             >
               This Week
             </button>
-            <button className="btn-icon" onClick={() => setWeekOffset((o) => o + 1)}>›</button>
+            <button className="btn-icon" onClick={() => setWeekOffset((o) => o + 1)}>&rsaquo;</button>
           </div>
         }
       />
@@ -158,8 +230,8 @@ export default function MealPlanner() {
               </div>
 
               {MEALS.map((meal) => {
-                const recipeId = dayPlan[meal];
-                const recipe = recipeId ? recipes.find((r) => r.id === recipeId) : null;
+                const entry = dayPlan[meal];
+                const recipe = entry ? recipes.find((r) => r.id === entry.recipeId) : null;
                 const isEditing = editing?.date === key && editing?.meal === meal;
 
                 return (
@@ -169,13 +241,12 @@ export default function MealPlanner() {
                       <select
                         autoFocus
                         className={styles.mealSelect}
-                        value={recipeId || ''}
+                        value={entry?.recipeId || ''}
                         onChange={(e) => {
                           if (e.target.value) {
                             setMeal(key, meal, e.target.value);
                           } else {
                             clearMeal(key, meal);
-                            setEditing(null);
                           }
                         }}
                         onBlur={() => setEditing(null)}
